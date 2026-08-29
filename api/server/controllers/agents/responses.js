@@ -470,6 +470,53 @@ async function saveConversation(req, conversationId, agentId, agent) {
 }
 
 /**
+ * Persist a stored response: conversation, input messages, and response
+ * output. Save errors are logged but never fail the request.
+ * @param {import('express').Request} req
+ * @param {string} conversationId
+ * @param {string} responseId
+ * @param {import('@librechat/api').Response} response
+ * @param {Array} inputMessages - Internal format messages
+ * @param {string} agentId
+ * @param {object} agent
+ * @param {number | undefined} visibleOutputTokens
+ * @returns {Promise<void>}
+ */
+async function persistStoredResponse(
+  req,
+  conversationId,
+  responseId,
+  response,
+  inputMessages,
+  agentId,
+  agent,
+  visibleOutputTokens,
+) {
+  logger.debug(
+    `[Responses API] Storing response ${responseId} for user ${req.user?.id} in conversation ${conversationId}`,
+  );
+  try {
+    await saveConversation(req, conversationId, agentId, agent);
+    await saveInputMessages(req, conversationId, inputMessages, agentId);
+    await saveResponseOutput(
+      req,
+      conversationId,
+      responseId,
+      response,
+      agentId,
+      visibleOutputTokens,
+    );
+    logger.debug(`[Responses API] Stored response ${responseId} in conversation ${conversationId}`);
+  } catch (saveError) {
+    logger.error('[Responses API] Error saving response:', getSafeErrorMetadata(saveError), {
+      name: saveError?.name,
+      code: saveError?.code,
+    });
+    // Don't fail the request if saving fails
+  }
+}
+
+/**
  * Convert stored messages to Open Responses output format
  * @param {Array} messages - Stored messages
  * @returns {Array} Output items
@@ -1220,37 +1267,16 @@ const executeResponse = async (envelope, { req, res }) => {
 
       // Save to database if store: true
       if (request.store === true) {
-        logger.debug(
-          `[Responses API] Storing response ${responseId} for user ${req.user?.id} in conversation ${conversationId}`,
+        await persistStoredResponse(
+          req,
+          conversationId,
+          responseId,
+          buildResponse(context, tracker, 'completed'),
+          inputMessages,
+          agentId,
+          agent,
+          tracker.usage.outputTokens,
         );
-        try {
-          // Save conversation
-          await saveConversation(req, conversationId, agentId, agent);
-
-          // Save input messages
-          await saveInputMessages(req, conversationId, inputMessages, agentId);
-
-          // Build response for saving (use tracker with buildResponse for streaming)
-          const finalResponse = buildResponse(context, tracker, 'completed');
-          await saveResponseOutput(
-            req,
-            conversationId,
-            responseId,
-            finalResponse,
-            agentId,
-            tracker.usage.outputTokens,
-          );
-
-          logger.debug(
-            `[Responses API] Stored response ${responseId} in conversation ${conversationId}`,
-          );
-        } catch (saveError) {
-          logger.error('[Responses API] Error saving response:', getSafeErrorMetadata(saveError), {
-            name: saveError?.name,
-            code: saveError?.code,
-          });
-          // Don't fail the request if saving fails
-        }
       }
 
       // Wait for artifact processing after response ends (non-blocking)
@@ -1427,33 +1453,16 @@ const executeResponse = async (envelope, { req, res }) => {
       );
 
       if (request.store === true) {
-        logger.debug(
-          `[Responses API] Storing response ${responseId} for user ${req.user?.id} in conversation ${conversationId}`,
+        await persistStoredResponse(
+          req,
+          conversationId,
+          responseId,
+          response,
+          inputMessages,
+          agentId,
+          agent,
+          aggregator.usage.outputTokens,
         );
-        try {
-          await saveConversation(req, conversationId, agentId, agent);
-
-          await saveInputMessages(req, conversationId, inputMessages, agentId);
-
-          await saveResponseOutput(
-            req,
-            conversationId,
-            responseId,
-            response,
-            agentId,
-            aggregator.usage.outputTokens,
-          );
-
-          logger.debug(
-            `[Responses API] Stored response ${responseId} in conversation ${conversationId}`,
-          );
-        } catch (saveError) {
-          logger.error('[Responses API] Error saving response:', getSafeErrorMetadata(saveError), {
-            name: saveError?.name,
-            code: saveError?.code,
-          });
-          // Don't fail the request if saving fails
-        }
       }
 
       res.json(response);
