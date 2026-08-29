@@ -622,7 +622,7 @@ describe('createResponse controller', () => {
 
     expect(api.getLangfuseTraceMessageFields).toHaveBeenCalledWith(req.config, 'resp_mock-123');
     expect(saveMessage).toHaveBeenCalledWith(
-      req,
+      expect.objectContaining({ userId: 'user-123' }),
       expect.objectContaining({
         messageId: 'resp_mock-123',
         isCreatedByUser: false,
@@ -632,6 +632,85 @@ describe('createResponse controller', () => {
       }),
       { context: 'Responses API - save assistant response' },
     );
+  });
+
+  describe('message persistence', () => {
+    const saveContext = {
+      userId: 'user-123',
+      isTemporary: undefined,
+      interfaceConfig: undefined,
+    };
+
+    it('passes the auth context to both user input and assistant response saves', async () => {
+      const api = require('@librechat/api');
+      const { saveMessage } = require('~/models');
+      api.validateResponseRequest.mockReturnValueOnce({
+        request: { ...req.body, store: true },
+      });
+      api.convertInputToMessages.mockReturnValueOnce([
+        { role: 'user', content: 'Hello', messageId: 'msg-1' },
+      ]);
+
+      await createResponse(req, res);
+
+      expect(saveMessage).toHaveBeenCalledTimes(2);
+      const [userInputCall, assistantCall] = saveMessage.mock.calls;
+      expect(userInputCall[0]).toEqual(saveContext);
+      expect(userInputCall[1]).toEqual(
+        expect.objectContaining({ isCreatedByUser: true, messageId: 'msg-1' }),
+      );
+      expect(userInputCall[2]).toEqual({ context: 'Responses API - save user input' });
+      expect(assistantCall[0]).toEqual(saveContext);
+      expect(assistantCall[1]).toEqual(
+        expect.objectContaining({ isCreatedByUser: false, messageId: 'resp_mock-123' }),
+      );
+      expect(assistantCall[2]).toEqual({ context: 'Responses API - save assistant response' });
+    });
+
+    it('passes the auth context to the conversation save', async () => {
+      const api = require('@librechat/api');
+      const { saveConvo } = require('~/models');
+      api.validateResponseRequest.mockReturnValueOnce({
+        request: { ...req.body, store: true },
+      });
+
+      await createResponse(req, res);
+
+      expect(saveConvo).toHaveBeenCalledTimes(1);
+      expect(saveConvo.mock.calls[0][0]).toEqual(saveContext);
+      expect(saveConvo.mock.calls[0][2]).toEqual({ context: 'Responses API - save conversation' });
+    });
+
+    it('skips message and conversation saves when store is not requested', async () => {
+      const api = require('@librechat/api');
+      const { saveConvo, saveMessage } = require('~/models');
+      api.validateResponseRequest.mockReturnValueOnce({ request: { ...req.body } });
+
+      await createResponse(req, res);
+
+      expect(saveConvo).not.toHaveBeenCalled();
+      expect(saveMessage).not.toHaveBeenCalled();
+    });
+
+    it('still resolves the request when the request has no user', async () => {
+      const api = require('@librechat/api');
+      const { saveMessage } = require('~/models');
+      api.validateResponseRequest.mockReturnValueOnce({
+        request: { ...req.body, store: true },
+      });
+      api.convertInputToMessages.mockReturnValueOnce([
+        { role: 'user', content: 'Hello', messageId: 'msg-1' },
+      ]);
+      req.user = {};
+
+      await createResponse(req, res);
+
+      expect(saveMessage).toHaveBeenCalledTimes(2);
+      for (const call of saveMessage.mock.calls) {
+        expect(call[0].userId).toBeUndefined();
+      }
+      expect(res.json).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('execution envelope', () => {

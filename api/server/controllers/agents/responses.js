@@ -321,6 +321,19 @@ async function loadPreviousMessages(conversationId, userId) {
 }
 
 /**
+ * Build the data-schemas save context from the Express request.
+ * Mirrors the context shape consumed by data-schemas saveMessage/saveConvo
+ * and the reqCtx built by BaseClient.saveMessageToDatabase.
+ */
+function buildSaveContext(req) {
+  return {
+    userId: req?.user?.id,
+    isTemporary: req?.body?.isTemporary,
+    interfaceConfig: req?.config?.interfaceConfig,
+  };
+}
+
+/**
  * Save input messages to database
  * @param {import('express').Request} req
  * @param {string} conversationId
@@ -332,7 +345,7 @@ async function saveInputMessages(req, conversationId, inputMessages, agentId) {
   for (const msg of inputMessages) {
     if (msg.role === 'user') {
       await db.saveMessage(
-        req,
+        buildSaveContext(req),
         {
           messageId: msg.messageId || nanoid(),
           conversationId,
@@ -383,7 +396,7 @@ async function saveResponseOutput(
 
   // Save the assistant message
   await db.saveMessage(
-    req,
+    buildSaveContext(req),
     {
       messageId: responseId,
       conversationId,
@@ -1175,6 +1188,9 @@ const executeResponse = async (envelope, { req, res }) => {
 
       // Save to database if store: true
       if (request.store === true) {
+        logger.debug(
+          `[Responses API] Storing response ${responseId} for user ${req.user?.id} in conversation ${conversationId}`,
+        );
         try {
           // Save conversation
           await saveConversation(req, conversationId, agentId, agent);
@@ -1197,7 +1213,10 @@ const executeResponse = async (envelope, { req, res }) => {
             `[Responses API] Stored response ${responseId} in conversation ${conversationId}`,
           );
         } catch (saveError) {
-          logger.error('[Responses API] Error saving response:', getSafeErrorMetadata(saveError));
+          logger.error('[Responses API] Error saving response:', getSafeErrorMetadata(saveError), {
+            name: saveError?.name,
+            code: saveError?.code,
+          });
           // Don't fail the request if saving fails
         }
       }
@@ -1376,6 +1395,9 @@ const executeResponse = async (envelope, { req, res }) => {
       );
 
       if (request.store === true) {
+        logger.debug(
+          `[Responses API] Storing response ${responseId} for user ${req.user?.id} in conversation ${conversationId}`,
+        );
         try {
           await saveConversation(req, conversationId, agentId, agent);
 
@@ -1394,7 +1416,10 @@ const executeResponse = async (envelope, { req, res }) => {
             `[Responses API] Stored response ${responseId} in conversation ${conversationId}`,
           );
         } catch (saveError) {
-          logger.error('[Responses API] Error saving response:', getSafeErrorMetadata(saveError));
+          logger.error('[Responses API] Error saving response:', getSafeErrorMetadata(saveError), {
+            name: saveError?.name,
+            code: saveError?.code,
+          });
           // Don't fail the request if saving fails
         }
       }
