@@ -309,10 +309,15 @@ export function sendResponsesErrorResponse(
  * ============================================================================= */
 
 /**
+ * Prefix for generated response ids; distinguishes them from conversation uuids.
+ */
+export const RESPONSE_ID_PREFIX = 'resp_';
+
+/**
  * Generate a unique response ID
  */
 export function generateResponseId(): string {
-  return `resp_${Date.now().toString(36)}${Math.random().toString(36).substring(2, 8)}`;
+  return `${RESPONSE_ID_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).substring(2, 8)}`;
 }
 
 /**

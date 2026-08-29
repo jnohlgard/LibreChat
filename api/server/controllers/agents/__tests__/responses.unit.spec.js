@@ -176,6 +176,7 @@ jest.mock('@librechat/agents', () => ({
 
 jest.mock('@librechat/api', () => ({
   SAFE_CONVERSATION_TITLE: 'New Chat',
+  RESPONSE_ID_PREFIX: 'resp_',
   resolveConversationTitle: (...args) => mockResolveConversationTitle(...args),
   /** Pass-through: the controller strips UI-only activity-label parts
    *  before SDK formatting; the mock must expose it like any other used

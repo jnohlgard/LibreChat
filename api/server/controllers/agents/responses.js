@@ -57,6 +57,7 @@ const {
   writeDone,
   buildResponse,
   generateResponseId,
+  RESPONSE_ID_PREFIX,
   isValidationFailure,
   emitResponseCreated,
   createResponseContext,
@@ -332,7 +333,7 @@ async function loadPreviousMessages(conversationId, userId) {
  */
 async function resolveConversation(userId, id) {
   let conversationId = id;
-  let conversation = id.startsWith('resp_') ? null : await db.getConvo(userId, id);
+  let conversation = id.startsWith(RESPONSE_ID_PREFIX) ? null : await db.getConvo(userId, id);
   if (conversation == null) {
     const message = await db.getMessage({ user: userId, messageId: id });
     if (message == null) {
@@ -630,7 +631,7 @@ const executeResponse = async (envelope, { req, res }) => {
       }
       const resolved = await resolveConversation(principal.userId, request.previous_response_id);
       if (resolved == null) {
-        const notFoundMessage = request.previous_response_id.startsWith('resp_')
+        const notFoundMessage = request.previous_response_id.startsWith(RESPONSE_ID_PREFIX)
           ? 'Response not found'
           : 'Conversation not found';
         return sendResponsesErrorResponse(res, 404, notFoundMessage, 'not_found');
