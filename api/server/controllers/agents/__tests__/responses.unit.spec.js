@@ -1670,7 +1670,7 @@ describe('createResponse controller', () => {
 
     it('should return 404 when a plain conversation uuid is not owned by user', async () => {
       const { validateResponseRequest, sendResponsesErrorResponse } = require('@librechat/api');
-      const { getConvo } = require('~/models');
+      const { getConvo, getMessage } = require('~/models');
       validateResponseRequest.mockReturnValueOnce({
         request: {
           model: 'agent-123',
@@ -1680,10 +1680,15 @@ describe('createResponse controller', () => {
         },
       });
       getConvo.mockResolvedValueOnce(null);
+      getMessage.mockResolvedValueOnce(null);
 
       await createResponse(req, res);
 
       expect(getConvo).toHaveBeenCalledWith('user-123', 'conv-plain-uuid');
+      expect(getMessage).toHaveBeenCalledWith({
+        user: 'user-123',
+        messageId: 'conv-plain-uuid',
+      });
       expect(sendResponsesErrorResponse).toHaveBeenCalledWith(
         res,
         404,
@@ -1828,7 +1833,7 @@ describe('createResponse controller', () => {
     it('resolves a stored response id to its conversation', async () => {
       const { getConvo, getMessage, getMessages } = require('~/models');
       req.params = { id: 'resp_stored' };
-      getConvo.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      getConvo.mockResolvedValueOnce({
         conversationId: 'conv-uuid',
         createdAt: new Date(1778317637000),
         updatedAt: new Date(1778317700000),
@@ -1845,6 +1850,8 @@ describe('createResponse controller', () => {
 
       await getResponse(req, res);
 
+      expect(getConvo).toHaveBeenCalledTimes(1);
+      expect(getConvo).toHaveBeenCalledWith('user-123', 'conv-uuid');
       expect(getMessages).toHaveBeenCalledWith({ conversationId: 'conv-uuid', user: 'user-123' });
       expect(res.json).toHaveBeenCalledWith(
         expect.objectContaining({

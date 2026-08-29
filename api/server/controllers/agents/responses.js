@@ -321,6 +321,30 @@ async function loadPreviousMessages(conversationId, userId) {
 }
 
 /**
+ * Resolve a conversation uuid or a stored response id (resp_...) to an
+ * owned conversation.
+ * Response ids can never be conversation uuids, so they go straight to
+ * the message lookup; other ids try the conversation first and fall back
+ * to the message lookup.
+ * @param {string} userId - The user who must own the resolved conversation
+ * @param {string} id - A conversation uuid or a stored response id
+ * @returns {Promise<{conversationId: string, conversation: object} | null>}
+ */
+async function resolveConversation(userId, id) {
+  let conversationId = id;
+  let conversation = id.startsWith('resp_') ? null : await db.getConvo(userId, id);
+  if (conversation == null) {
+    const message = await db.getMessage({ user: userId, messageId: id });
+    if (message == null) {
+      return null;
+    }
+    conversationId = message.conversationId;
+    conversation = await db.getConvo(userId, conversationId);
+  }
+  return conversation == null ? null : { conversationId, conversation };
+}
+
+/**
  * Build the data-schemas save context from the Express request.
  * Mirrors the context shape consumed by data-schemas saveMessage/saveConvo
  * and the reqCtx built by BaseClient.saveMessageToDatabase.
@@ -604,22 +628,14 @@ const executeResponse = async (envelope, { req, res }) => {
           'invalid_request',
         );
       }
-      let resolvedId = request.previous_response_id;
-      if (request.previous_response_id.startsWith('resp_')) {
-        const previousMessage = await db.getMessage({
-          user: principal.userId,
-          messageId: request.previous_response_id,
-        });
-        if (previousMessage == null) {
-          return sendResponsesErrorResponse(res, 404, 'Response not found', 'not_found');
-        }
-        resolvedId = previousMessage.conversationId;
+      const resolved = await resolveConversation(principal.userId, request.previous_response_id);
+      if (resolved == null) {
+        const notFoundMessage = request.previous_response_id.startsWith('resp_')
+          ? 'Response not found'
+          : 'Conversation not found';
+        return sendResponsesErrorResponse(res, 404, notFoundMessage, 'not_found');
       }
-      const previousConversation = await db.getConvo(principal.userId, resolvedId);
-      if (!previousConversation) {
-        return sendResponsesErrorResponse(res, 404, 'Conversation not found', 'not_found');
-      }
-      if (previousConversation.subagentThread != null) {
+      if (resolved.conversation.subagentThread != null) {
         return sendResponsesErrorResponse(
           res,
           409,
@@ -628,7 +644,7 @@ const executeResponse = async (envelope, { req, res }) => {
           'conversation_read_only',
         );
       }
-      conversationId = resolvedId;
+      conversationId = resolved.conversationId;
     } else {
       conversationId = uuidv4();
     }
@@ -1591,31 +1607,17 @@ const getResponse = async (req, res) => {
       return sendResponsesErrorResponse(res, 400, 'Response ID is required');
     }
 
-    let conversationId = responseId;
-    let conversation = await db.getConvo(userId, responseId);
-    if (conversation == null) {
-      const previousMessage = await db.getMessage({ user: userId, messageId: responseId });
-      if (previousMessage == null) {
-        return sendResponsesErrorResponse(
-          res,
-          404,
-          `Response not found: ${responseId}`,
-          'not_found',
-          'response_not_found',
-        );
-      }
-      conversationId = previousMessage.conversationId;
-      conversation = await db.getConvo(userId, conversationId);
-      if (conversation == null) {
-        return sendResponsesErrorResponse(
-          res,
-          404,
-          `Response not found: ${responseId}`,
-          'not_found',
-          'response_not_found',
-        );
-      }
+    const resolved = await resolveConversation(userId, responseId);
+    if (resolved == null) {
+      return sendResponsesErrorResponse(
+        res,
+        404,
+        `Response not found: ${responseId}`,
+        'not_found',
+        'response_not_found',
+      );
     }
+    const { conversationId, conversation } = resolved;
 
     // Load messages for this conversation
     const messages = await db.getMessages({ conversationId, user: userId });
