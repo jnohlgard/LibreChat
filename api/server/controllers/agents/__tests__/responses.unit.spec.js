@@ -1636,7 +1636,7 @@ describe('createResponse controller', () => {
       expect(sendResponsesErrorResponse).toHaveBeenCalledWith(
         res,
         404,
-        'Conversation not found',
+        'Response not found',
         'not_found',
       );
     });

@@ -615,7 +615,7 @@ const executeResponse = async (envelope, { req, res }) => {
           messageId: request.previous_response_id,
         });
         if (previousMessage == null) {
-          return sendResponsesErrorResponse(res, 404, 'Conversation not found', 'not_found');
+          return sendResponsesErrorResponse(res, 404, 'Response not found', 'not_found');
         }
         resolvedId = previousMessage.conversationId;
       }
