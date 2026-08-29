@@ -332,17 +332,24 @@ async function loadPreviousMessages(conversationId, userId) {
  * @returns {Promise<{conversationId: string, conversation: object} | null>}
  */
 async function resolveConversation(userId, id) {
-  let conversationId = id;
-  let conversation = id.startsWith(RESPONSE_ID_PREFIX) ? null : await db.getConvo(userId, id);
-  if (conversation == null) {
-    const message = await db.getMessage({ user: userId, messageId: id });
-    if (message == null) {
-      return null;
+  if (!id.startsWith(RESPONSE_ID_PREFIX)) {
+    const conversation = await db.getConvo(userId, id);
+    if (conversation != null) {
+      return { conversationId: id, conversation };
     }
-    conversationId = message.conversationId;
-    conversation = await db.getConvo(userId, conversationId);
   }
-  return conversation == null ? null : { conversationId, conversation };
+
+  const message = await db.getMessage({ user: userId, messageId: id });
+  if (message == null) {
+    return null;
+  }
+
+  const conversation = await db.getConvo(userId, message.conversationId);
+  if (conversation == null) {
+    return null;
+  }
+
+  return { conversationId: message.conversationId, conversation };
 }
 
 /**
