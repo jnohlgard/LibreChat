@@ -598,6 +598,7 @@ const executeResponse = async (envelope, { req, res }) => {
   });
 
   try {
+    let conversationId;
     if (request.previous_response_id != null) {
       if (typeof request.previous_response_id !== 'string') {
         return sendResponsesErrorResponse(
@@ -607,10 +608,18 @@ const executeResponse = async (envelope, { req, res }) => {
           'invalid_request',
         );
       }
-      const previousConversation = await db.getConvo(
-        principal.userId,
-        request.previous_response_id,
-      );
+      let resolvedId = request.previous_response_id;
+      if (request.previous_response_id.startsWith('resp_')) {
+        const previousMessage = await db.getMessage({
+          user: principal.userId,
+          messageId: request.previous_response_id,
+        });
+        if (previousMessage == null) {
+          return sendResponsesErrorResponse(res, 404, 'Conversation not found', 'not_found');
+        }
+        resolvedId = previousMessage.conversationId;
+      }
+      const previousConversation = await db.getConvo(principal.userId, resolvedId);
       if (!previousConversation) {
         return sendResponsesErrorResponse(res, 404, 'Conversation not found', 'not_found');
       }
@@ -623,22 +632,25 @@ const executeResponse = async (envelope, { req, res }) => {
           'conversation_read_only',
         );
       }
+      conversationId = resolvedId;
+    } else {
+      conversationId = uuidv4();
     }
-
-    const conversationId = request.previous_response_id ?? uuidv4();
     const parentMessageId = null;
     const mcpRequestBody = createMCPRuntimeRequestBody({ messageId: responseId, conversationId });
     const agentsEConfig = appConfig?.endpoints?.[EModelEndpoint.agents];
-    const previousMessages = request.previous_response_id
-      ? await loadPreviousMessages(request.previous_response_id, principal.userId)
-      : [];
-    if (request.previous_response_id) {
+    const previousMessages =
+      request.previous_response_id != null
+        ? await loadPreviousMessages(conversationId, principal.userId)
+        : [];
+    if (request.previous_response_id != null) {
       assertModelBoundContent({
         filters: appConfig?.filters,
         legacyPii: appConfig?.messageFilter?.pii,
         storedMessages: previousMessages,
       });
     }
+    context.conversationId = conversationId;
 
     // Build allowed providers set
     const allowedProviders = new Set(agentsEConfig?.allowedProviders);
@@ -1568,7 +1580,8 @@ const listModels = async (req, res) => {
  * Get Response - GET /v1/responses/:id
  *
  * Retrieves a stored response by its ID.
- * The response ID maps to a conversationId in LibreChat's storage.
+ * The id may be a conversation UUID or a stored response id (`resp_...`);
+ * the latter is resolved to the conversation the response message belongs to.
  *
  * @param {import('express').Request} req
  * @param {import('express').Response} res
@@ -1582,22 +1595,34 @@ const getResponse = async (req, res) => {
       return sendResponsesErrorResponse(res, 400, 'Response ID is required');
     }
 
-    // The responseId could be either the response ID or the conversation ID
-    // Try to find a conversation with this ID
-    const conversation = await db.getConvo(userId, responseId);
-
-    if (!conversation) {
-      return sendResponsesErrorResponse(
-        res,
-        404,
-        `Response not found: ${responseId}`,
-        'not_found',
-        'response_not_found',
-      );
+    let conversationId = responseId;
+    let conversation = await db.getConvo(userId, responseId);
+    if (conversation == null) {
+      const previousMessage = await db.getMessage({ user: userId, messageId: responseId });
+      if (previousMessage == null) {
+        return sendResponsesErrorResponse(
+          res,
+          404,
+          `Response not found: ${responseId}`,
+          'not_found',
+          'response_not_found',
+        );
+      }
+      conversationId = previousMessage.conversationId;
+      conversation = await db.getConvo(userId, conversationId);
+      if (conversation == null) {
+        return sendResponsesErrorResponse(
+          res,
+          404,
+          `Response not found: ${responseId}`,
+          'not_found',
+          'response_not_found',
+        );
+      }
     }
 
     // Load messages for this conversation
-    const messages = await db.getMessages({ conversationId: responseId, user: userId });
+    const messages = await db.getMessages({ conversationId, user: userId });
 
     if (!messages || messages.length === 0) {
       return sendResponsesErrorResponse(
@@ -1625,6 +1650,7 @@ const getResponse = async (req, res) => {
       incomplete_details: null,
       model: conversation.agentId || conversation.model || 'unknown',
       previous_response_id: null,
+      conversation_id: conversation.conversationId ?? null,
       instructions: null,
       output,
       error: null,

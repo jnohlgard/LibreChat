@@ -1,5 +1,5 @@
 import type { Response as ServerResponse } from 'express';
-import type { InputItem, ResponseContext } from '../types';
+import type { InputItem, ResponseContext, ResponseRequest } from '../types';
 import {
   buildAggregatedResponse,
   convertInputToMessages,
@@ -7,8 +7,9 @@ import {
   createResponseAggregator,
   createResponsesEventHandlers,
   buildResponsesUsage,
+  createResponseContext,
 } from '../service';
-import { createResponseTracker } from '../handlers';
+import { createResponseTracker, buildResponse } from '../handlers';
 
 describe('response usage aggregation', () => {
   const context: ResponseContext = {
@@ -427,5 +428,37 @@ describe('convertInputToMessages', () => {
       { role: 'assistant', content: [{ type: 'text', text: '2+2 is 4.' }] },
       { role: 'user', content: [{ type: 'text', text: 'And 3+3?' }] },
     ]);
+  });
+});
+
+describe('response envelope fields', () => {
+  const baseContext: ResponseContext = {
+    responseId: 'resp_ctx',
+    model: 'agent_ctx',
+    createdAt: 1778317637,
+  };
+
+  it('buildResponse echoes the store flag from the context', () => {
+    const tracker = createResponseTracker();
+    expect(buildResponse({ ...baseContext, store: true }, tracker, 'completed').store).toBe(true);
+    expect(buildResponse(baseContext, tracker).store).toBe(false);
+  });
+
+  it('buildResponse exposes conversation_id as null until the context carries one', () => {
+    const tracker = createResponseTracker();
+    expect(buildResponse(baseContext, tracker).conversation_id).toBeNull();
+    expect(
+      buildResponse({ ...baseContext, conversationId: 'conv-uuid' }, tracker).conversation_id,
+    ).toBe('conv-uuid');
+  });
+
+  it('createResponseContext copies request.store and leaves conversationId to the controller', () => {
+    const request: ResponseRequest = { model: 'agent_ctx', input: 'Hello', store: true };
+    const context = createResponseContext(request, 'resp_ctx');
+    expect(context.store).toBe(true);
+    expect(context.conversationId).toBeUndefined();
+
+    const unstored = createResponseContext({ model: 'agent_ctx', input: 'Hello' }, 'resp_ctx');
+    expect(unstored.store).toBeUndefined();
   });
 });

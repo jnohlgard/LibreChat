@@ -473,6 +473,12 @@ export interface Response {
   /** Previous response ID - null if not a continuation */
   previous_response_id: string | null;
 
+  /**
+   * LibreChat extension (not part of the Open Responses spec): the conversation UUID
+   * backing this response. Additive; spec-conformant clients ignore unknown fields.
+   */
+  conversation_id: string | null;
+
   /** Instructions used - null if none */
   instructions: string | null;
 
@@ -779,6 +785,10 @@ export interface ResponseContext {
   previousResponseId?: string;
   /** Instructions */
   instructions?: string;
+  /** Conversation UUID backing this response (resolved or freshly generated) */
+  conversationId?: string;
+  /** Whether the response will be persisted, echoed from the request */
+  store?: boolean;
 }
 
 /** Validation result for requests */
