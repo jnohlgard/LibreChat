@@ -492,9 +492,7 @@ async function persistStoredResponse(
   agent,
   visibleOutputTokens,
 ) {
-  logger.debug(
-    `[Responses API] Storing response ${responseId} for user ${req.user?.id} in conversation ${conversationId}`,
-  );
+  logger.debug(`[Responses API] Storing response ${responseId} in conversation ${conversationId}`);
   try {
     await saveConversation(req, conversationId, agentId, agent);
     await saveInputMessages(req, conversationId, inputMessages, agentId);
