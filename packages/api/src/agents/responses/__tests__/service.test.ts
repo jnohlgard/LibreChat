@@ -8,6 +8,7 @@ import {
   createResponsesEventHandlers,
   buildResponsesUsage,
   createResponseContext,
+  validateResponseRequest,
 } from '../service';
 import { createResponseTracker, buildResponse } from '../handlers';
 
@@ -460,5 +461,28 @@ describe('response envelope fields', () => {
 
     const unstored = createResponseContext({ model: 'agent_ctx', input: 'Hello' }, 'resp_ctx');
     expect(unstored.store).toBeUndefined();
+  });
+});
+
+describe('validateResponseRequest', () => {
+  const baseRequest = { model: 'agent_ctx', input: 'Hello' };
+
+  it('accepts a boolean store flag', () => {
+    const stored = validateResponseRequest({ ...baseRequest, store: true });
+    expect(stored.valid).toBe(true);
+    expect(stored.request?.store).toBe(true);
+    expect(validateResponseRequest({ ...baseRequest, store: false }).valid).toBe(true);
+  });
+
+  it('accepts a request without a store flag', () => {
+    expect(validateResponseRequest(baseRequest).valid).toBe(true);
+  });
+
+  it('rejects a non-boolean store flag', () => {
+    const result = validateResponseRequest({ ...baseRequest, store: 'true' });
+    expect(result.valid).toBe(false);
+    if (!result.valid) {
+      expect(result.error).toBe('store must be a boolean');
+    }
   });
 });

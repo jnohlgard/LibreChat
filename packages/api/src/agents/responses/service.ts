@@ -100,6 +100,10 @@ export function validateResponseRequest(body: unknown): RequestValidationResult 
     return { valid: false, error: 'stream must be a boolean' };
   }
 
+  if (request.store !== undefined && typeof request.store !== 'boolean') {
+    return { valid: false, error: 'store must be a boolean' };
+  }
+
   if (request.temperature !== undefined) {
     const temp = request.temperature as number;
     if (typeof temp !== 'number' || temp < 0 || temp > 2) {
