@@ -425,11 +425,7 @@ async function saveResponseOutput(
 async function saveConversation(req, conversationId, agentId, agent) {
   const title = resolveConversationTitle(req, agent?.name || 'Open Responses Conversation');
   await db.saveConvo(
-    {
-      userId: req?.user?.id,
-      isTemporary: req?.body?.isTemporary,
-      interfaceConfig: req?.config?.interfaceConfig,
-    },
+    buildSaveContext(req),
     {
       conversationId,
       endpoint: EModelEndpoint.agents,
